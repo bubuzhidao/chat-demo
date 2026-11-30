@@ -462,8 +462,15 @@ const useHistoryImport = () => {
         setProgress({ processed, total })
       )
       setStatus({ key: count === 1 ? 'historyImportedOne' : 'historyImported', params: { count } })
-    } catch {
-      setStatus({ key: 'historyImportFailed', error: true })
+    } catch (error) {
+      // 已知的归档问题（版本、完整性、JSON）展示具体原因，避免用户只能看到笼统提示
+      // eslint-disable-next-line no-console
+      console.error('History import failed', error)
+      setStatus(
+        error instanceof BackupError
+          ? { key: error.key, error: true }
+          : { key: 'historyImportFailed', error: true }
+      )
     } finally {
       importing.current = false
       setProgress(null)
