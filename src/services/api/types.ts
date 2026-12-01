@@ -6,6 +6,9 @@
 
 export type ChatModel = 'deepseek-flash' | 'deepseek-v4-pro'
 
+/** CreateMessageRequest 允许任意字符串，以兼容超算、代理等自定义端点的非官方模型名 */
+export type RequestModel = string
+
 // ---------- 响应：内容块 ----------
 
 /** 正文引用：服务端把模型的引用标记还原为来源，挂在对应文本块上 */
@@ -173,7 +176,7 @@ export type DeepseekReadUrlTool = {
 }
 
 export type CreateMessageRequest = {
-  model: ChatModel
+  model: RequestModel
   system: string
   messages: MessageParam[]
   thinking: { type: 'enabled' | 'disabled' }

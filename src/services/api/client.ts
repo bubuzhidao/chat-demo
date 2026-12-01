@@ -1,4 +1,5 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
+import { DEFAULT_OPENAI_BASE, useSettings } from '../settings.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
@@ -11,12 +12,47 @@ import type {
   MessageStreamEvent,
 } from './types.js'
 
-/** 构建期 API 地址，默认 https://api.deepseek.com；本地开发支持开发服务器代理 */
-export const API_ORIGIN = __API_ORIGIN__
-/** Anthropic 兼容接口的前缀 */
-const ANTHROPIC_BASE_URL = `${API_ORIGIN}/anthropic/v1`
 /** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
 const FILES_BETA = 'files-api-2025-04-14'
+/**
+ * 默认 max_tokens（官方 DeepSeek 有隐式默认，但第三方端点如国家超算
+ * 必须显式带 max_tokens 字段，缺失时会返回不带 CORS headers 的错误响应 →
+ * 浏览器侧表现为 Failed to fetch）。
+ */
+const DEFAULT_MAX_TOKENS = 4096
+
+/** 确保 body 里有 max_tokens，第三方端点兼容性 */
+const ensureMaxTokens = (body: CreateMessageRequest): CreateMessageRequest =>
+  body.max_tokens ? body : { ...body, max_tokens: DEFAULT_MAX_TOKENS }
+
+/**
+ * 规范化 OpenAI 兼容 API 基址：
+ * - 输入为 `https://api.deepseek.com` → 补 /v1 → `https://api.deepseek.com/v1`
+ * - 输入已带 /v1 → 原样返回
+ * - 输入为 null/空 → 返回 DEFAULT_OPENAI_BASE
+ */
+const normalizeOpenaiBase = (input: string | null | undefined): string => {
+  if (!input) {
+    return DEFAULT_OPENAI_BASE
+  }
+  const trimmed = input.trim().replace(/\/+$/, '')
+  return /\/v1$/i.test(trimmed) ? trimmed : `${trimmed}/v1`
+}
+
+/** 当前生效的 OpenAI 兼容 API 基址（到 /v1 层级）；外部模块（语音、TTS）也走这里 */
+export const currentOpenaiBase = (): string => {
+  return normalizeOpenaiBase(useSettings.getState().apiOrigin)
+}
+
+/**
+ * 根据 OpenAI 基址推导 Anthropic 协议端点：把末尾 /v1 换成 /anthropic/v1。
+ * - 官方：https://api.deepseek.com/v1 → https://api.deepseek.com/anthropic/v1
+ * - 超算 scnet：https://api.scnet.cn/api/llm/v1 → https://api.scnet.cn/api/llm/anthropic/v1
+ * - 任何其他 OpenAI 兼容端点规则一致
+ */
+const anthropicBaseFrom = (openaiBase: string): string => {
+  return openaiBase.replace(/\/v1$/i, '/anthropic/v1')
+}
 
 export type ApiErrorKind =
   /** 非 2xx 响应 */
@@ -85,15 +121,16 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
 }
 
 const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string> => ({
-  // DeepSeek 兼容接口的鉴权方式，也可使用 Authorization: Bearer。
-  'x-api-key': apiKey,
+  // 官方同时接受 x-api-key 和 Authorization: Bearer；统一用 Bearer 以兼容国家超算、
+  // 代理等自定义端点（它们的 CORS allow-headers 通常不包含 x-api-key）。
+  Authorization: `Bearer ${apiKey}`,
   // Files API 和通过 file_id 引用图片时必传；纯文本聊天无需携带。
   ...(beta ? { 'anthropic-beta': FILES_BETA } : {}),
 })
 
-/** 用 GET /models 校验 API Key（不产生费用） */
+/** 用 GET /models 校验 API Key（不产生费用），走用户配置的 API 基址 */
 export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
-  await request(`${API_ORIGIN}/models`, {
+  await request(`${currentOpenaiBase()}/models`, {
     method: 'GET',
     headers: { Authorization: `Bearer ${apiKey}` },
     signal,
@@ -110,12 +147,13 @@ export const uploadFile = async (
   purpose: FilePurpose | null,
   signal?: AbortSignal
 ): Promise<FileObject> => {
+  const openaiBase = currentOpenaiBase()
   const form = new FormData()
   if (purpose) {
     form.append('purpose', purpose)
   }
   form.append('file', purpose === null ? await resizeUploadImage(file, signal) : file)
-  const response = await request(`${ANTHROPIC_BASE_URL}/files`, {
+  const response = await request(`${anthropicBaseFrom(openaiBase)}/files`, {
     method: 'POST',
     headers: anthropicHeaders(apiKey, true),
     body: form,
@@ -126,7 +164,7 @@ export const uploadFile = async (
 
 /** DELETE /anthropic/v1/files/{file_id} */
 export const deleteFile = async (apiKey: string, fileId: string): Promise<void> => {
-  await request(`${ANTHROPIC_BASE_URL}/files/${encodeURIComponent(fileId)}`, {
+  await request(`${anthropicBaseFrom(currentOpenaiBase())}/files/${encodeURIComponent(fileId)}`, {
     method: 'DELETE',
     headers: anthropicHeaders(apiKey, true),
   })
@@ -148,13 +186,13 @@ export const completeMessage = async (
   body: CreateMessageRequest,
   signal: AbortSignal
 ): Promise<string> => {
-  const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {
+  const response = await request(`${anthropicBaseFrom(currentOpenaiBase())}/messages`, {
     method: 'POST',
     headers: {
       ...anthropicHeaders(apiKey, hasFile(body)),
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ ...body, stream: false }),
+    body: JSON.stringify({ ...ensureMaxTokens(body), stream: false }),
     signal,
   })
   const data = (await response.json()) as MessageResponse
@@ -173,14 +211,14 @@ export async function* streamMessage(
   body: CreateMessageRequest,
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
-  const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {
+  const response = await request(`${anthropicBaseFrom(currentOpenaiBase())}/messages`, {
     method: 'POST',
     headers: {
       ...anthropicHeaders(apiKey, hasFile(body)),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ ...body, stream: true }),
+    body: JSON.stringify({ ...ensureMaxTokens(body), stream: true }),
     signal,
   })
   const contentType = response.headers.get('Content-Type') ?? ''

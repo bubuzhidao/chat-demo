@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { getAbortReason, throwIfAborted } from '../../utils/abort.js'
 import { createId } from '../../utils/id.js'
 import { ApiError, completeMessage, streamMessage } from '../api/client.js'
-import type { ChatModel, CreateMessageRequest, MessageParam } from '../api/types.js'
+import type { CreateMessageRequest, MessageParam } from '../api/types.js'
+import { currentModel } from '../settings.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import {
   cancelUpload,
@@ -40,8 +41,7 @@ import {
   type UserMessage,
 } from './types.js'
 
-/** deepseek-flash 同时支持深度思考与图片输入 */
-const MODEL: ChatModel = 'deepseek-flash'
+/** deepseek-flash 同时支持深度思考与图片输入；具体模型名由 settings.currentModel() 决定 */
 /** 所有生成请求统一携带的助手身份说明 */
 const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
@@ -218,7 +218,7 @@ const compressHistory = async (
     await completeMessage(
       useSettings.getState().apiKey ?? '',
       {
-        model: MODEL,
+        model: currentModel(),
         system: COMPRESS_PROMPT,
         messages: [{ role: 'user', content: lines.join('\n\n') }],
         thinking: { type: 'disabled' },
@@ -246,6 +246,10 @@ const requestTitle = async (sessionId: string, question: string, answer: string)
   if (!session || session.title?.trim() || !question.trim()) {
     return
   }
+  // 自定义端点（apiOrigin 非空）可能不支持 title 扩展，跳过自动补发
+  if (useSettings.getState().apiOrigin !== null) {
+    return
+  }
   const messages: MessageParam[] = [
     { role: 'user', content: question.slice(0, TITLE_INPUT_LIMIT) },
   ]
@@ -260,7 +264,7 @@ const requestTitle = async (sessionId: string, question: string, answer: string)
     const events = streamMessage(
       useSettings.getState().apiKey ?? '',
       {
-        model: MODEL,
+        model: currentModel(),
         system: SYSTEM_PROMPT,
         messages,
         thinking: { type: 'disabled' },
@@ -496,7 +500,7 @@ const createReply = (): AssistantMessage => {
     id: createId(),
     role: 'assistant',
     createdAt: Date.now(),
-    model: MODEL,
+    model: currentModel(),
     thinking,
     search,
     prefix: true,
@@ -947,7 +951,7 @@ export const continueReply = (sessionId: string, messageId: string) => {
   const reply: AssistantMessage = {
     ...previous,
     // 未记录请求配置的回复，续写时使用默认模型和当前开关。
-    model: previous.model ?? MODEL,
+    model: previous.model ?? currentModel(),
     thinking: previous.thinking ?? thinking,
     search: previous.search ?? search,
     status: 'pending',
@@ -1286,7 +1290,15 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
          * 剥离上述扩展以启用原生 1M 通道。
          */
         const context = measureContext(messages, systemText)
-        const extensions = !context.hasDoc && context.textTokens <= EXTENSION_TOKEN_LIMIT
+        /**
+         * 自定义端点（apiOrigin 非空）一律不声明扩展：
+         * 1) 第三方网关可能在带有 tools/safety_check/title 时返回不带 CORS 的错误响应，
+         *    浏览器侧会表现为 "Failed to fetch"；
+         * 2) 代理/自建模型通常也不支持官方扩展字段，强行声明只会返回 400。
+         */
+        const isCustomEndpoint = useSettings.getState().apiOrigin !== null
+        const extensions =
+          !isCustomEndpoint && !context.hasDoc && context.textTokens <= EXTENSION_TOKEN_LIMIT
         if (compressed && savedTokens > 0) {
           // eslint-disable-next-line no-console
           console.log(
@@ -1303,7 +1315,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const events = streamMessage(
           useSettings.getState().apiKey ?? '',
           {
-            model: initial.model ?? MODEL,
+            model: initial.model ?? currentModel(),
             system: systemText,
             messages,
             thinking: { type: initial.thinking ? 'enabled' : 'disabled' },

@@ -78,6 +78,7 @@ export const ApiKeyField = ({ editor }: { editor: ApiKeyEditor }) => {
           </div>
         )}
         {showInput && form.error ? <div className={styles.error}>{form.error}</div> : null}
+        {showInput && form.warning ? <div className={styles.warning}>{form.warning}</div> : null}
       </div>
     </div>
   )

@@ -110,6 +110,14 @@ export const en = {
   confirm: 'Confirm',
   apiKeyInvalid: 'Invalid API Key. Please check it and try again.',
   apiKeyVerificationFailed: 'Verification failed: {message}',
+  apiOriginLabel: 'API Endpoint (Optional)',
+  apiOriginPlaceholder: 'https://api.deepseek.com/v1',
+  apiOriginDescription:
+    'Leave empty to use the official DeepSeek endpoint. For third-party proxies or supercomputing services, enter the matching OpenAI-compatible endpoint (e.g. https://api.scnet.cn/api/llm/v1).',
+  modelNameLabel: 'Model Name (Optional)',
+  modelNamePlaceholder: 'deepseek-flash',
+  modelNameDescription:
+    'Leave empty to use deepseek-flash. For third-party services, enter the exact model name provided by the vendor (e.g. DeepSeek-V4.1-Flash-1017-Event).',
   historyImport: 'Import chat history',
   historyImportConfirm: 'Import',
   historyImportConfirmTitle: 'Import chat history?',

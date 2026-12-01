@@ -105,6 +105,14 @@ export const zh = {
   confirm: '确定',
   apiKeyInvalid: 'API Key 无效，请检查后重试',
   apiKeyVerificationFailed: '校验失败：{message}',
+  apiOriginLabel: 'API 端点（可选）',
+  apiOriginPlaceholder: 'https://api.deepseek.com/v1',
+  apiOriginDescription:
+    '默认留空使用 DeepSeek 官方接口。使用第三方代理或超算服务时，请填写对应的 OpenAI 兼容端点（如 https://api.scnet.cn/api/llm/v1）。',
+  modelNameLabel: '模型名（可选）',
+  modelNamePlaceholder: 'deepseek-flash',
+  modelNameDescription:
+    '默认留空使用 deepseek-flash。使用第三方服务时，请填写服务商提供的准确模型名称（如超算的 DeepSeek-V4.1-Flash-1017-Event）。',
   historyImport: '导入历史对话',
   historyImportConfirm: '确认导入',
   historyImportConfirmTitle: '确认导入历史对话？',

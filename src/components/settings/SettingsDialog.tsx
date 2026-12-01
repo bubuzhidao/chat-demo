@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
@@ -21,6 +21,8 @@ import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
+  setApiOrigin,
+  setModelName,
   setLocale,
   setLocation,
   setThemePreference,
@@ -110,6 +112,8 @@ const SettingsContent = ({
           ) : (
             <>
               <ApiKeyField editor={apiKeyEditor} />
+              <ApiOriginField />
+              <ApiModelField />
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -320,6 +324,94 @@ const TtsVoiceSetting = () => {
   )
 }
 
+/** API 端点（可选）：空 = 官方 DeepSeek，填了就用自定义（国家超算、代理、自建等） */
+const ApiOriginField = () => {
+  const t = useTranslate()
+  const origin = useSettings((state) => state.apiOrigin)
+  // 编辑时允许临时为空白，blur 时 trim 后保存
+  const [draft, setDraft] = useState(origin ?? '')
+  const [focused, setFocused] = useState(false)
+
+  useEffect(() => {
+    // 外部变更（比如重置）时同步本地草稿
+    setDraft(origin ?? '')
+  }, [origin])
+
+  return (
+    <SettingCell
+      layout="stacked"
+      label={t('apiOriginLabel')}
+      description={t('apiOriginDescription')}
+      status={null}
+      action={
+        <input
+          type="url"
+          inputMode="url"
+          placeholder={t('apiOriginPlaceholder')}
+          autoComplete="off"
+          spellCheck={false}
+          className={styles.fieldInput}
+          value={focused ? draft : (origin ?? '')}
+          onChange={(event) => {
+            setDraft(event.target.value)
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false)
+            const trimmed = draft.trim()
+            const next = trimmed || null
+            if (next !== origin) {
+              setApiOrigin(next)
+            }
+          }}
+        />
+      }
+    />
+  )
+}
+
+/** 模型名（可选）：空 = 官方默认 deepseek-flash，填了就用自定义（超算等） */
+const ApiModelField = () => {
+  const t = useTranslate()
+  const modelName = useSettings((state) => state.modelName)
+  const [draft, setDraft] = useState(modelName ?? '')
+  const [focused, setFocused] = useState(false)
+
+  useEffect(() => {
+    setDraft(modelName ?? '')
+  }, [modelName])
+
+  return (
+    <SettingCell
+      layout="stacked"
+      label={t('modelNameLabel')}
+      description={t('modelNameDescription')}
+      status={null}
+      action={
+        <input
+          type="text"
+          inputMode="text"
+          placeholder={t('modelNamePlaceholder')}
+          autoComplete="off"
+          spellCheck={false}
+          className={styles.fieldInput}
+          value={focused ? draft : (modelName ?? '')}
+          onChange={(event) => setDraft(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false)
+            const trimmed = draft.trim()
+            const next = trimmed || null
+            if (next !== modelName) {
+              setModelName(next)
+            }
+          }}
+        />
+      }
+    />
+  )
+}
+
 /** 覆盖导入的二次确认，叠在设置弹窗上 */
 const ImportConfirm = ({
   historyImport,
@@ -417,25 +509,41 @@ const SettingCell = ({
   status,
   action,
   className,
+  layout = 'row',
 }: {
   label: string
   description?: string
   status: Status
   action: ReactNode
   className?: string
+  /** row：标签在左、操作在右；stacked：标签、控件、帮助文本依次上下排列 */
+  layout?: 'row' | 'stacked'
 }) => {
   const t = useTranslate()
+  const hint =
+    status || description ? (
+      <div className={clsx(styles.description, status?.error && styles.error)}>
+        {status
+          ? t(status.key, status.reason ? { message: t(status.reason) } : status.params)
+          : description}
+      </div>
+    ) : null
+
+  if (layout === 'stacked') {
+    return (
+      <div className={clsx(styles.cell, styles.stacked, className)}>
+        <div className={clsx(styles.label, styles.stackedLabel)}>{label}</div>
+        {action}
+        {hint}
+      </div>
+    )
+  }
+
   return (
     <div className={clsx(styles.cell, styles.row, className)}>
       <div className={styles.text}>
         <div className={styles.label}>{label}</div>
-        {status || description ? (
-          <div className={clsx(styles.description, status?.error && styles.error)}>
-            {status
-              ? t(status.key, status.reason ? { message: t(status.reason) } : status.params)
-              : description}
-          </div>
-        ) : null}
+        {hint}
       </div>
       {action}
     </div>
