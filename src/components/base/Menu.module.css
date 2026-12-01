@@ -14,9 +14,29 @@
     0 0 1px rgba(0, 0, 0, 0.2),
     0 0 4px rgba(0, 0, 0, 0.02),
     0 12px 32px rgba(0, 0, 0, 0.08);
+
+  /* 子菜单：视觉完全复用，仅改成相对父项向右定位 */
+  .menu {
+    position: absolute;
+    top: -4px;
+    left: 100%;
+    min-width: 140px;
+    max-height: min(60vh, 320px);
+    margin-left: 4px;
+    overflow-y: auto;
+
+    /* 右侧空间不足时翻到左侧展开，避免被视口边缘挤压换行 */
+    &[data-flip='true'] {
+      right: 100%;
+      left: auto;
+      margin-right: 4px;
+      margin-left: 0;
+    }
+  }
 }
 
 .option {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -24,12 +44,20 @@
   border-radius: 8px;
   font-size: 14px;
   line-height: 24px;
+  white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   user-select: none;
 
   &:hover {
     background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  /* 子菜单箭头：把右侧箭头推到最右，不新增样式类 */
+  > svg {
+    flex-shrink: 0;
+    margin-left: auto;
+    color: var(--dsw-alias-label-tertiary);
   }
 }
 

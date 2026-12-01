@@ -24,7 +24,7 @@
     &:hover,
     &.active {
       .action {
-        display: flex;
+        visibility: visible;
       }
     }
   }
@@ -39,10 +39,12 @@
   line-height: 18px;
 }
 
+/* 常驻占位：只有可见性变化，避免菜单打开后按钮消失导致锚点尺寸变 0、菜单定位漂移 */
 .action {
-  display: none;
+  display: flex;
   flex-shrink: 0;
   margin-left: 4px;
+  visibility: hidden;
 }
 
 .renameInput {
@@ -61,7 +63,7 @@
 
 @media (hover: none) {
   .action {
-    display: flex;
+    visibility: visible;
   }
 }
 

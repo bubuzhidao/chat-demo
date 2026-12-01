@@ -49,8 +49,11 @@ export type AnchoredOptions = {
   measureKey?: unknown
 }
 
+/** 视口宽度取文档可视区，排除竖向滚动条占用的宽度 */
+const viewportWidth = () => document.documentElement.clientWidth
+
 const clampLeft = (left: number, width: number) =>
-  Math.max(VIEWPORT_PADDING, Math.min(left, window.innerWidth - width - VIEWPORT_PADDING))
+  Math.max(VIEWPORT_PADDING, Math.min(left, viewportWidth() - width - VIEWPORT_PADDING))
 
 const alignLeft = (anchor: DOMRect, width: number, align: Align, alignOffset: number) => {
   if (align === 'center') {
@@ -98,6 +101,8 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
   const anchorRef = useRef<T | null>(null) as MutableRefObject<T | null>
   const floatingRef = useRef<F | null>(null) as MutableRefObject<F | null>
   const [position, setPosition] = useState<AnchoredPosition | null>(null)
+  /** 触发元素被隐藏（display: none 等）时尺寸为 0，沿用上一次有效矩形，避免浮层跳到视口左上角 */
+  const lastRect = useRef<DOMRect | null>(null)
 
   /** 位置没有实际变化时不更新状态，避免重新测量引起多余渲染 */
   const applyPosition = useCallback((next: AnchoredPosition) => {
@@ -128,7 +133,17 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     if (!anchor || !floating) {
       return
     }
-    const rect = anchor.getBoundingClientRect()
+    let rect = anchor.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) {
+      // 锚点不可见时拿不到有效矩形：优先用缓存位置，没有缓存就不动，等下一次测量
+      const cached = lastRect.current
+      if (!cached) {
+        return
+      }
+      rect = cached
+    } else {
+      lastRect.current = rect
+    }
     const spaceAbove = rect.top - offset - VIEWPORT_PADDING
     const spaceBelow = window.innerHeight - rect.bottom - offset - VIEWPORT_PADDING
 
@@ -151,7 +166,7 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
         resolved === 'top'
           ? Math.max(VIEWPORT_PADDING, rect.top - offset - height)
           : rect.bottom + offset,
-      right: Math.max(VIEWPORT_PADDING, window.innerWidth - rect.right),
+      right: Math.max(VIEWPORT_PADDING, viewportWidth() - rect.right),
       maxHeight: height,
     })
   }, [align, alignOffset, applyPosition, floatingRef, getAnchor, maxHeight, minSpace, offset, side])

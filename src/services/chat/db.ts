@@ -123,6 +123,71 @@ export const renameSession = async (id: string, title: string): Promise<void> =>
   ])
 }
 
+/**
+ * 把会话移动到指定分组（groupId 为 null 表示移出分组）。
+ * 未打开的会话也要更新，因此直接读写存储而不用内存缓存。
+ */
+export const setSessionGroup = async (id: string, groupId: string | null): Promise<void> => {
+  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries'], 'readwrite')
+  await Promise.all([
+    (async () => {
+      try {
+        const sessions = tx.objectStore('sessions')
+        const session = await sessions.get(id)
+        if (!session) {
+          return
+        }
+        if (groupId === null) {
+          delete session.groupId
+        } else {
+          session.groupId = groupId
+        }
+        await sessions.put(session)
+        await tx.objectStore('sessionSummaries').put(storedSummary(session))
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
+      }
+    })(),
+    tx.done,
+  ])
+}
+
+/** 删除分组时释放组内会话，让它们回到时间线列表。 */
+export const clearGroupFromSessions = async (groupId: string): Promise<void> => {
+  const db = await getDB()
+  const summaries = await db.getAll('sessionSummaries')
+  const ids = summaries.filter((summary) => summary.groupId === groupId).map((item) => item.id)
+  if (ids.length === 0) {
+    return
+  }
+  const tx = db.transaction(['sessions', 'sessionSummaries'], 'readwrite')
+  await Promise.all([
+    (async () => {
+      try {
+        const sessions = tx.objectStore('sessions')
+        const summaryStore = tx.objectStore('sessionSummaries')
+        for (const id of ids) {
+          const session = await sessions.get(id)
+          if (session) {
+            delete session.groupId
+            await sessions.put(session)
+          }
+          const summary = await summaryStore.get(id)
+          if (summary) {
+            delete summary.groupId
+            await summaryStore.put(summary)
+          }
+        }
+      } catch (error) {
+        abortTransaction(tx)
+        throw error
+      }
+    })(),
+    tx.done,
+  ])
+}
+
 /** 删除会话，仅清理已无会话引用的本地原件；远端文件不删。 */
 export const deleteSession = async (sessionId: string): Promise<void> => {
   const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')

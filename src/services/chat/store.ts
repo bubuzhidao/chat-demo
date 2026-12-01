@@ -343,7 +343,10 @@ const getStreamController = (id: string) => {
 }
 
 const sameSummary = (a: SessionSummary, b: SessionSummary) =>
-  a.title === b.title && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
+  a.title === b.title &&
+  a.createdAt === b.createdAt &&
+  a.updatedAt === b.updatedAt &&
+  a.groupId === b.groupId
 
 const sessionAccess = new Map<string, number>()
 const unsavedSessions = new Set<string>()
@@ -715,6 +718,55 @@ export const renameSession = (id: string, title: string) => {
     }))
     void db.renameSession(id, title).catch(db.reportStorageError('rename session'))
   }
+}
+
+/**
+ * 把会话移动到指定分组，groupId 为 null 表示移出分组回到时间线。
+ * 会话未加载时直接写存储，避免为了移动分组而加载整段历史。
+ */
+export const moveSessionToGroup = (sessionId: string, groupId: string | null) => {
+  if (get().importingHistory || deletingSessions.has(sessionId)) {
+    return
+  }
+  if (getSession(sessionId)) {
+    updateSession(sessionId, (session) => ({
+      ...session,
+      groupId: groupId === null ? undefined : groupId,
+    }))
+    persist(sessionId)
+  } else {
+    set((state) => ({
+      sessions: state.sessions.map((session) =>
+        session.id === sessionId
+          ? { ...session, groupId: groupId === null ? undefined : groupId }
+          : session
+      ),
+    }))
+    void db.setSessionGroup(sessionId, groupId).catch(db.reportStorageError('move session'))
+  }
+}
+
+/** 删除分组后释放组内会话，让它们回到时间线列表 */
+export const clearGroupSessions = (groupId: string) => {
+  if (get().importingHistory) {
+    return
+  }
+  const affected = get().sessions.filter((session) => session.groupId === groupId)
+  if (affected.length === 0) {
+    return
+  }
+  set((state) => ({
+    sessions: state.sessions.map((session) =>
+      session.groupId === groupId ? { ...session, groupId: undefined } : session
+    ),
+  }))
+  for (const session of affected) {
+    if (getSession(session.id)) {
+      updateSession(session.id, (current) => ({ ...current, groupId: undefined }))
+      persist(session.id)
+    }
+  }
+  void db.clearGroupFromSessions(groupId).catch(db.reportStorageError('clear session group'))
 }
 
 /**

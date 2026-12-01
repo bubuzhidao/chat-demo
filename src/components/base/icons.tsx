@@ -543,3 +543,27 @@ export const IconToastError16 = () => (
     />
   </svg>
 )
+
+/** 文件夹：用于分组相关入口，颜色跟随 currentColor */
+export const IconFolderOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M1.75 4.25c0-.69.56-1.25 1.25-1.25h2.72c.33 0 .65.13.88.37l.9.9c.14.14.33.23.53.23h4.72c.69 0 1.25.56 1.25 1.25v6.5c0 .69-.56 1.25-1.25 1.25H3c-.69 0-1.25-.56-1.25-1.25V4.25Z"
+      stroke="currentColor"
+      strokeWidth={1.2}
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
+/** 加号：用于「新建分组并移入」等新建入口 */
+export const IconPlusOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M8 3.2v9.6M3.2 8h9.6"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+    />
+  </svg>
+)
