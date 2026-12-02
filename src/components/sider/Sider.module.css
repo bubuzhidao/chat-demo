@@ -163,6 +163,25 @@
   margin-top: 2px;
 }
 
+/* 拖拽时分组高亮：浅蓝背景 + 虚线底边框，提示可放置 */
+.groupDropTarget {
+  border-bottom: 2px dashed var(--dsw-alias-brand-primary);
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
+  border-radius: 10px;
+}
+
+/* 时间线放置区高亮：拖回此处即移出分组 */
+.timelineDropTarget {
+  border: 2px dashed var(--dsw-alias-brand-primary);
+  border-radius: 10px;
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
+}
+
+/* 二级分组（有 parentId）：相对一级分组缩进 16px，整个子块（会话与子子分组）一起缩进 */
+.groupSub {
+  margin-left: 16px;
+}
+
 .groupHeader {
   display: flex;
   align-items: center;
@@ -240,6 +259,14 @@
 
 .groupItems {
   padding-left: 12px;
+}
+
+/* 删除一级分组弹窗里「子分组将升级」的补充提示 */
+.groupDeleteNote {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .bottom {
@@ -329,6 +356,11 @@
   position: absolute;
   inset: 0;
   z-index: 799;
+}
+
+/* 拖拽中：禁止侧边栏所有 item 响应点击，防止松手后误触发打开对话 */
+:global(body.is-dragging) & .item {
+  pointer-events: none;
 }
 
 .mobile {

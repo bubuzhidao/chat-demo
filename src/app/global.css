@@ -43,6 +43,12 @@ body.change-theme *::after {
   transition: none !important;
 }
 
+/* 拖拽中：禁止侧边栏所有 session item 响应点击，防止松手后误触发打开对话 */
+body.is-dragging [data-sider="true"] .item,
+body.is-dragging .sider .item {
+  pointer-events: none;
+}
+
 @media not all and (min-width: 768px) {
   html,
   body,
